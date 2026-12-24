@@ -49,6 +49,12 @@ DATA_PARAMS = {"period": "2y", "interval": "1d"}
 # Placeholders set 2026-12-24 after a chart review; tune against charts.
 MAX_FLAG_BARS = 25        # pole top must be within this many bars
 MAX_FLAG_DEPTH_PCT = 15.0 # flag low may sit at most this far below the pole top
+MIN_BASE_BARS = 15        # bars between the trough and the reversal day (the base)
+MAX_POLE_BARS = 40        # reversal day to pole top: the reversal must launch the pole
+MIN_POLE_PCT = 25.0       # pole top vs the base low just before the reversal
+MAX_BASE_LIFT = 1.25      # base low before the reversal may sit at most 25% above the trough
+MAX_POLE_RETRACE = 0.5    # the flag may give back at most half the pole
+MIN_ADR_PCT = 1.0         # skip pinned names (buyouts) whose ATR20 is under 1% of price
 PORT = 5055
 MBOUM_KEY = os.environ.get("MBOUM_KEY", "")
 
@@ -188,7 +194,10 @@ def _detect_deep_base(closes, highs, lows, volumes, flag_start_idx):
     reversal_idx   = None
     best_rev_score = 0.0
 
-    for i in range(trough_abs + 3, search_end):
+    # The reversal must come after a real base AND launch the current pole, so it
+    # is searched only in the MAX_POLE_BARS before the pole top (2026-12-24: hits
+    # had reversal days 100-290 bars before an unrelated sideways "flag").
+    for i in range(max(trough_abs + MIN_BASE_BARS, search_end - MAX_POLE_BARS), search_end):
         if i < 21:
             continue
         avg_vol = np.mean(search_vols[i - 20: i])
@@ -206,12 +215,22 @@ def _detect_deep_base(closes, highs, lows, volumes, flag_start_idx):
     if reversal_idx is None:
         return None
 
-    # ── Stock must have broken clearly above the base before flagging ─────────
-    # flag_high (pole top) should be at least 25% above the trough price.
-    # This confirms the stock actually launched out of the base.
-    flag_high_price = float(np.max(closes[flag_start_idx:]))
-    breakout_from_base = (flag_high_price - trough_val) / trough_val * 100
-    if breakout_from_base < 25.0:
+    # ── The pole: a fast run from the base out of it, ending at the pole top ──
+    pole_top = float(highs[flag_start_idx])
+    base_low = float(np.min(lows[max(trough_abs, reversal_idx - 20): reversal_idx + 1]))
+    pole_pct = (pole_top - base_low) / base_low * 100
+    if pole_pct < MIN_POLE_PCT:
+        return None
+    # The reversal must launch from the base itself, not from mid-way up a trend
+    # that started off a trough long ago (LITE/VRT/PANW-type pullbacks).
+    if base_low > trough_val * MAX_BASE_LIFT:
+        return None
+    # A flag holds most of the pole; giving back more than half is a failed move.
+    flag_low = float(np.min(lows[flag_start_idx:]))
+    if (pole_top - flag_low) > MAX_POLE_RETRACE * (pole_top - base_low):
+        return None
+    # The pole top must clear everything since the trough (it broke out of the base)
+    if pole_top < float(np.max(highs[trough_abs:flag_start_idx])):
         return None
 
     reversal_bars_ago = n - 1 - reversal_idx
@@ -222,6 +241,8 @@ def _detect_deep_base(closes, highs, lows, volumes, flag_start_idx):
         "prior_peak":        round(prior_peak, 2),
         "reversal_bars_ago": reversal_bars_ago,
         "has_reversal":      True,
+        "pole_pct":          round(pole_pct, 1),
+        "pole_bars":         int(flag_start_idx - reversal_idx),
     }
 
 
@@ -301,6 +322,9 @@ def scan_ticker_bullish(opens, highs, lows, closes, volumes, spy_closes, dates=N
     atr_ratio      = atr5[-1] / atr20[-1] if not np.isnan(atr5[-1]) else 1.0
     tightness      = flag_range / expected_range if expected_range > 0 else 99
 
+    if atr20[-1] / closes[-1] * 100 < MIN_ADR_PCT:
+        return None  # pinned (e.g. pending buyout), not a flag
+
     # Must be tight: range is compact relative to expected ATR-based range
     if tightness > 0.85:
         return None
@@ -361,6 +385,8 @@ def scan_ticker_bullish(opens, highs, lows, closes, volumes, spy_closes, dates=N
         "decline_pct":        base_info["decline_pct"]       if base_info else None,
         "reversal_bars_ago":  base_info["reversal_bars_ago"] if base_info else None,
         "has_reversal":       base_info["has_reversal"]      if base_info else False,
+        "pole_pct":           base_info["pole_pct"],
+        "pole_bars":          base_info["pole_bars"],
         "avg_vol_m":          round(avg_vol_20 / 1e6, 1),
         "rs":                 round(float(rs), 1),
         "weekly_regime":      weekly_regime,
