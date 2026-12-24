@@ -271,6 +271,26 @@ def extract_chart_data(data, ticker, bars=120):
 # Scan logic — Bullish
 # ---------------------------------------------------------------------------
 
+def _count_pullbacks(highs, lows, ema8, ema21, cross_idx, n, bullish):
+    """Count pullbacks to the EMAs since the cross. A pullback is a touch of the
+    8 or 21 EMA (within 1.5%, the trigger's own tolerance) after price ran
+    MOVE_AWAY_PCT away from the 8 EMA; touches on consecutive bars are one pullback."""
+    away, count = False, 0
+    for i in range(cross_idx, n):
+        if bullish:
+            ran = highs[i] >= ema8[i] * (1 + MOVE_AWAY_PCT / 100)
+            touch = lows[i] <= ema8[i] * 1.015 or lows[i] <= ema21[i] * 1.015
+        else:
+            ran = lows[i] <= ema8[i] * (1 - MOVE_AWAY_PCT / 100)
+            touch = highs[i] >= ema8[i] * 0.985 or highs[i] >= ema21[i] * 0.985
+        if away and touch:
+            count += 1
+            away = False
+        elif ran:
+            away = True
+    return count
+
+
 def scan_ticker_bullish(closes, highs, lows, volumes, spy_closes):
     """
     Run the bullish EMA Flip scan on a single ticker.
@@ -377,6 +397,10 @@ def scan_ticker_bullish(closes, highs, lows, volumes, spy_closes):
 
     # Only an actual flip is a setup — "setting up" is not.
     if not triggered:
+        return None
+    # First pullback only: count run-away -> touch cycles since the cross. The
+    # current touch must be the first; a 2nd/3rd touch is a trend ride, not a flip.
+    if _count_pullbacks(highs, lows, ema8, ema21, cross_idx, n, bullish=True) > 1:
         return None
     if pct_above_8 > 3.0:
         return None
@@ -509,6 +533,8 @@ def scan_ticker_bearish(closes, highs, lows, volumes, spy_closes):
 
     # Only an actual flip is a setup — "setting up" is not.
     if not triggered:
+        return None
+    if _count_pullbacks(highs, lows, ema8, ema21, cross_idx, n, bullish=False) > 1:
         return None
     if pct_below_8 > 3.0:
         return None
