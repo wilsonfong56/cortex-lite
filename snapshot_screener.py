@@ -33,6 +33,10 @@ UNIVERSES = {"spy": "S&P 500", "qqq": "Nasdaq 100"}
 TV_MIN_UNIVERSE = 150          # only pre-filter big universes
 MIN_COVERAGE = 85.0            # % of tickers that must download, or the scan is rejected
 CHART_YEARS = "5y"
+# Screens that can't match anything in the S&P 500 / Nasdaq 100: ETF Scan needs an
+# ETF list and Low Liq / High ADR needs stocks trading $1-50M a day. They stay in
+# the private app, where those universes exist.
+SKIP_SCREENS = {"etf_scan", "low_liq_adr"}
 
 
 def sanitize(obj):
@@ -56,7 +60,7 @@ def scan_universe(universe):
         raise RuntimeError(f"{universe}: only {len(tickers)} tickers fetched")
     print(f"[{universe}] {len(tickers)} tickers", flush=True)
 
-    screens = cs.discover_screeners()
+    screens = {k: v for k, v in cs.discover_screeners().items() if k not in SKIP_SCREENS}
     if len(screens) < 10:
         raise RuntimeError(f"only {len(screens)} screens loaded")
 

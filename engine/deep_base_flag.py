@@ -43,6 +43,12 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), '..', '.env'))
 
 SCREENER_NAME = "Deep Base Flag"
+# The base search looks back up to ~2 years; with the runner's 6-month default it
+# almost never found one (2026-12-24 review).
+DATA_PARAMS = {"period": "2y", "interval": "1d"}
+# Placeholders set 2026-12-24 after a chart review; tune against charts.
+MAX_FLAG_BARS = 25        # pole top must be within this many bars
+MAX_FLAG_DEPTH_PCT = 15.0 # flag low may sit at most this far below the pole top
 PORT = 5055
 MBOUM_KEY = os.environ.get("MBOUM_KEY", "")
 
@@ -264,7 +270,7 @@ def scan_ticker_bullish(opens, highs, lows, closes, volumes, spy_closes, dates=N
         return None
 
     # ── Flag duration: find the pole top (highest high in last 3-35 bars) ────
-    look = min(35, n - 2)
+    look = min(MAX_FLAG_BARS, n - 2)
     # Search excludes the very latest bar (current) to find the pole top
     pole_window = highs[n - 1 - look: n - 1]
     if len(pole_window) == 0:
@@ -276,6 +282,12 @@ def scan_ticker_bullish(opens, highs, lows, closes, volumes, spy_closes, dates=N
 
     if flag_bars < 3:
         return None  # not enough consolidation yet
+
+    # A flag is a shallow pullback: a deep slide off the high is a downtrend.
+    flag_low = float(np.min(lows[peak_abs + 1:]))
+    flag_depth_pct = (flag_high - flag_low) / flag_high * 100
+    if flag_depth_pct > MAX_FLAG_DEPTH_PCT:
+        return None
 
     # ── Tight flag: flag range must be compact relative to expected ATR range ─
     # Compare the actual flag range to how much it "should" move in flag_bars bars
@@ -304,6 +316,10 @@ def scan_ticker_bullish(opens, highs, lows, closes, volumes, spy_closes, dates=N
     # ── Deep base (Phases 1-3) ────────────────────────────────────────────────
     flag_start_idx = peak_abs  # base detection looks only before the flag
     base_info = _detect_deep_base(closes, highs, lows, volumes, flag_start_idx)
+    # The setup is a flag AFTER a deep base and reversal (Phases 1-3); without
+    # them it is just a pullback in any uptrend.
+    if base_info is None:
+        return None
 
     # ── RS vs SPY ────────────────────────────────────────────────────────────
     rs = _calc_rs(closes, spy_closes)
@@ -337,6 +353,7 @@ def scan_ticker_bullish(opens, highs, lows, closes, volumes, spy_closes, dates=N
         "ema_dist":           round(ema_dist, 2),
         "flag_high":          flag_high,
         "flag_bars":          int(flag_bars),
+        "flag_depth_pct":     round(flag_depth_pct, 1),
         "atr_ratio":          round(atr_ratio, 2),
         "tightness":          round(tightness, 2),
         "undercut_recover":   bool(undercut_recover),

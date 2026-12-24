@@ -4,7 +4,7 @@ A free market screener and Fear & Greed index. The numbers are rebuilt every wee
 US market closes and published as a static site, so there is no server to keep running, no login,
 and nothing for visitors to overload.
 
-- **Screener:** 18 technical screens (base breakouts, EMA flips, high tight flags, relative-strength
+- **Screener:** 16 technical screens (base breakouts, EMA flips, high tight flags, relative-strength
   rankings and more) over the S&P 500 and the Nasdaq 100, with a table view and candlestick charts.
 - **Sectors:** 34 sector and 10 country ETFs with daily, weekly and monthly candles, each fund's top
   holdings, and a momentum score per ETF that rolls up into a risk-on / risk-off read.

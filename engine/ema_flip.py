@@ -36,6 +36,11 @@ import yfinance as yf
 
 SCREENER_NAME = "EMA Flip"
 DATA_PARAMS = {"period": "6mo", "interval": "1d"}
+
+# Placeholders set 2026-12-24 after a chart review; tune against charts.
+PRIOR_TREND_BARS = 15   # of the 30 bars before the cross, 8 EMA on the other side of the 21
+MIN_CROSS_AGE = 3       # bars since the cross before a flag can trigger
+MOVE_AWAY_PCT = 3.0     # how far price must run from the 8 EMA after the cross
 MIN_AVG_VOL = 2_000_000
 
 
@@ -305,9 +310,11 @@ def scan_ticker_bullish(closes, highs, lows, volumes, spy_closes):
         return None
 
     # --- Condition 4: Prior bearish period ---
+    # A real downtrend before the flip: 8 under 21 for 15+ of the 30 prior bars
+    # (was 5, which let sideways chop count as a downtrend).
     bearish = sum(1 for i in range(max(0, cross_idx - 30), cross_idx)
                   if ema8[i] < ema21[i])
-    if bearish < 5:
+    if bearish < PRIOR_TREND_BARS:
         return None
 
     below_21 = sum(1 for i in range(max(0, cross_idx - 15), cross_idx)
@@ -317,6 +324,15 @@ def scan_ticker_bullish(closes, highs, lows, volumes, spy_closes):
 
     # --- Condition 5: Flip confirmed — price closed above 8EMA after cross ---
     if not any(closes[i] > ema8[i] for i in range(cross_idx, n)):
+        return None
+
+    # --- Condition 5b: a flag needs time and a move to pull back from ---
+    # The cross must be MIN_CROSS_AGE+ bars old, and price must have run at least
+    # MOVE_AWAY_PCT above the 8 EMA after it (before the last 2 bars), so the
+    # trigger is a pullback to the EMAs, not the cross itself.
+    if n - 1 - cross_idx < MIN_CROSS_AGE:
+        return None
+    if not any(highs[i] >= ema8[i] * (1 + MOVE_AWAY_PCT / 100) for i in range(cross_idx, n - 2)):
         return None
 
     # --- Condition 6: Near EMAs (pullback) in last 5 bars ---
@@ -431,7 +447,7 @@ def scan_ticker_bearish(closes, highs, lows, volumes, spy_closes):
     # 8EMA above 21EMA for 5+ bars before cross
     bullish = sum(1 for i in range(max(0, cross_idx - 30), cross_idx)
                   if ema8[i] > ema21[i])
-    if bullish < 5:
+    if bullish < PRIOR_TREND_BARS:
         return None
 
     # Price above 21EMA for 3+ of the 15 bars before cross
@@ -442,6 +458,12 @@ def scan_ticker_bearish(closes, highs, lows, volumes, spy_closes):
 
     # --- Condition 5: Flip confirmed — price closed below 8EMA after cross ---
     if not any(closes[i] < ema8[i] for i in range(cross_idx, n)):
+        return None
+
+    # --- Condition 5b: mirror of the bullish check ---
+    if n - 1 - cross_idx < MIN_CROSS_AGE:
+        return None
+    if not any(lows[i] <= ema8[i] * (1 - MOVE_AWAY_PCT / 100) for i in range(cross_idx, n - 2)):
         return None
 
     # --- Condition 6: Near EMAs (bounce up to resistance) in last 5 bars ---

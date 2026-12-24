@@ -319,7 +319,9 @@ def scan_ticker_bullish(closes, highs, lows, spy_closes):
             distances = [max(0, ema20[j] - closes[j]) for j in range(i - 19, i + 1)]
             cond_b = dist_below >= max(distances) - 1e-9
 
-        if cond_a or cond_b:
+        # Only a real stretch counts (2026-12-24): cond_b alone let a tiny dip
+        # below the 20 EMA qualify, so stocks near their highs passed Phase 1.
+        if cond_a:
             phase1_idx = i
             phase1_low = lows[i]
 
@@ -442,7 +444,9 @@ def scan_ticker_bearish(closes, highs, lows, spy_closes):
             distances = [max(0, closes[j] - ema20[j]) for j in range(i - 19, i + 1)]
             cond_b = dist_above >= max(distances) - 1e-9
 
-        if cond_a or cond_b:
+        # Only a real stretch counts (2026-12-24): cond_b alone let a tiny dip
+        # below the 20 EMA qualify, so stocks near their highs passed Phase 1.
+        if cond_a:
             phase1_idx = i
             phase1_high = highs[i]
 
