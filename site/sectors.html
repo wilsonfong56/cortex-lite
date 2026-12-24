@@ -190,6 +190,7 @@
   <div class="tab active" data-panel="charts">Charts</div>
   <div class="tab" data-panel="holdings">Holdings</div>
   <div class="tab" data-panel="international">International</div>
+  <div class="tab" data-panel="signals">Signals</div>
 </div>
 
 <main>
@@ -253,6 +254,15 @@
     <div class="holdings-grid" id="intl-holdings-grid"></div>
   </div>
 
+  <!-- ── Signals Panel ── -->
+  <div class="panel" id="panel-signals">
+    <div id="regime-banner"></div>
+    <div class="signals-toolbar">
+      <input type="text" id="signals-search" placeholder="Filter by ticker or name">
+    </div>
+    <div id="signals-loading" class="loading" style="display:none"><div class="spinner"></div></div>
+    <div id="signals-table-wrap"></div>
+  </div>
 </main>
 
 <!-- ── Modal ── -->
@@ -961,6 +971,7 @@ function filterSignals() {
 }
 
 // ── Start ──
+document.getElementById('signals-search').addEventListener('input', renderSignalsTable);
 init();
 </script>
 

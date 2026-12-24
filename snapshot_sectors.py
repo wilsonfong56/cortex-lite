@@ -22,8 +22,9 @@ import yfinance as yf
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, "site", "data", "sectors")
-UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-                    "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
+# Same header as the screener engine. Yahoo answers 429 to a full Chrome user agent
+# string (checked 2026-12-24), so don't "upgrade" this.
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
 SECTOR_ETFS = {
     "XLB": "Materials", "XLC": "Communication Services", "XLE": "Energy",
@@ -69,11 +70,15 @@ def risk_class(ticker):
 
 def fetch_bars(ticker, interval, range_):
     """Dividend- and split-adjusted OHLCV bars from Yahoo's chart API."""
-    for attempt in range(5):
+    params = {"interval": interval, "events": "div,splits", "includePrePost": "false"}
+    if range_ == "max":
+        # range=max quietly turns weekly bars into monthly ones; explicit dates don't.
+        params.update(period1=0, period2=int(time.time()))
+    else:
+        params["range"] = range_
+    for attempt in range(3):
         r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}",
-                         params={"interval": interval, "range": range_,
-                                 "events": "div,splits", "includePrePost": "false"},
-                         headers=UA, timeout=20)
+                         params=params, headers=UA, timeout=20)
         if r.status_code == 429:
             time.sleep(2 ** attempt)
             continue
@@ -84,6 +89,8 @@ def fetch_bars(ticker, interval, range_):
     result = r.json()["chart"]["result"][0]
     if result["meta"]["symbol"].upper() != ticker:
         raise RuntimeError(f"asked for {ticker}, got {result['meta']['symbol']}")
+    if result["meta"].get("dataGranularity") != interval:
+        raise RuntimeError(f"asked for {interval} bars, got {result['meta'].get('dataGranularity')}")
     quote = result["indicators"]["quote"][0]
     adj = (result["indicators"].get("adjclose") or [{}])[0].get("adjclose")
     bars = {}
