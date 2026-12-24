@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sectors</title>
+<script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+    --green: #3fb950; --red: #f85149; --yellow: #d29922;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+         background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* ── Header ── */
+  header { background: var(--surface); border-bottom: 1px solid var(--border);
+           padding: 12px 24px; display: flex; align-items: center; gap: 16px; }
+  header h1 { font-size: 18px; font-weight: 600; }
+
+  /* ── Tabs ── */
+  .tabs { display: flex; gap: 0; background: var(--surface);
+          border-bottom: 1px solid var(--border); padding: 0 24px; }
+  .tab { padding: 10px 20px; cursor: pointer; color: var(--muted);
+         border-bottom: 2px solid transparent; font-size: 14px; font-weight: 500; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* ── Layout ── */
+  main { padding: 20px 24px; max-width: 1800px; margin: 0 auto; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ── Timeframe bar ── */
+  .tf-bar { display: flex; gap: 16px; align-items: center; margin-bottom: 14px;
+            flex-wrap: wrap; position: sticky; top: 0; z-index: 10;
+            background: var(--bg); padding: 10px 0; }
+  .tf-group { display: flex; gap: 4px; align-items: center; }
+  .tf-label { font-size: 11px; color: var(--muted); text-transform: uppercase;
+              letter-spacing: 0.5px; margin-right: 4px; }
+  .tf-btn { background: var(--surface); border: 1px solid var(--border);
+    color: var(--muted); padding: 5px 12px; border-radius: 4px; cursor: pointer;
+    font-size: 12px; font-weight: 500; }
+  .tf-btn:hover { color: var(--text); border-color: var(--text); }
+  .tf-btn.active { color: var(--accent); border-color: var(--accent); }
+
+  /* ── Chart grid ── */
+  .chart-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+                gap: 12px; }
+  .chart-card { background: var(--surface); border: 1px solid var(--border);
+                border-radius: 8px; overflow: hidden; cursor: pointer;
+                transition: border-color 0.15s; }
+  .chart-card:hover { border-color: var(--accent); }
+  .chart-card-header { padding: 10px 14px; display: flex; justify-content: space-between;
+                       align-items: center; border-bottom: 1px solid var(--border); }
+  .chart-card-header .ticker { font-size: 15px; font-weight: 700; }
+  .chart-card-header .sector { font-size: 12px; color: var(--muted); }
+  .chart-card-body { height: 220px; position: relative; }
+  .chart-card-body .loading { position: absolute; inset: 0; display: flex;
+    align-items: center; justify-content: center; }
+  .chart-card-body .error-msg { padding: 12px; font-size: 12px; color: var(--red); }
+
+  /* ── Spinner ── */
+  .spinner { display: inline-block; width: 20px; height: 20px;
+    border: 2px solid var(--border); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin 0.6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Modal overlay ── */
+  .modal-overlay { display: none; position: fixed; inset: 0; z-index: 100;
+    background: rgba(0,0,0,0.8); align-items: center; justify-content: center; }
+  .modal-overlay.active { display: flex; }
+  .modal-content { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; width: 90vw; max-width: 1200px; max-height: 90vh;
+    overflow: auto; }
+  .modal-header { display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-bottom: 1px solid var(--border); }
+  .modal-header h2 { font-size: 18px; font-weight: 700; }
+  .modal-header .close-btn { background: none; border: none; color: var(--muted);
+    font-size: 24px; cursor: pointer; padding: 0 4px; }
+  .modal-header .close-btn:hover { color: var(--text); }
+  .modal-tf-bar { display: flex; gap: 12px; align-items: center; padding: 10px 20px;
+    flex-wrap: wrap; }
+  .modal-chart-container { height: 500px; }
+
+  /* ── Holdings tab ── */
+  .holdings-filter { margin-bottom: 14px; position: sticky; top: 0; z-index: 10;
+    background: var(--bg); padding: 10px 0; }
+  .holdings-filter input { background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); padding: 8px 14px; border-radius: 6px; font-size: 14px;
+    width: 320px; outline: none; }
+  .holdings-filter input:focus { border-color: var(--accent); }
+
+  .holdings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+                   gap: 12px; }
+  .holding-card { background: var(--surface); border: 1px solid var(--border);
+                  border-radius: 8px; overflow: hidden; }
+  .holding-card-header { padding: 10px 14px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; }
+  .holding-card-header .ticker { font-size: 15px; font-weight: 700; }
+  .holding-card-header .sector { font-size: 12px; color: var(--muted); }
+
+  .holdings-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .holdings-table th { text-align: left; padding: 6px 10px; color: var(--muted);
+    font-weight: 600; border-bottom: 1px solid var(--border); font-size: 10px;
+    text-transform: uppercase; letter-spacing: 0.5px; }
+  .holdings-table td { padding: 5px 10px; border-bottom: 1px solid rgba(48,54,61,0.5); }
+  .holdings-table tr:last-child td { border-bottom: none; }
+  .holdings-table .rank { color: var(--muted); width: 24px; }
+  .holdings-table .weight-cell { width: 100px; }
+  .weight-bar-wrap { display: flex; align-items: center; gap: 6px; }
+  .weight-bar { height: 6px; border-radius: 3px; background: var(--accent); opacity: 0.7; }
+  .weight-val { font-size: 11px; color: var(--muted); min-width: 36px; text-align: right; }
+  .ticker-link { color: var(--accent); cursor: pointer; text-decoration: none; }
+  .ticker-link:hover { text-decoration: underline; }
+
+  /* ── Signals tab ── */
+  .signals-toolbar { position: sticky; top: 0; z-index: 10; background: var(--bg);
+    padding: 10px 0; display: flex; align-items: center; gap: 12px; }
+  .signals-toolbar input { background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); padding: 8px 14px; border-radius: 6px; font-size: 14px;
+    width: 320px; outline: none; }
+  .signals-toolbar input:focus { border-color: var(--accent); }
+
+  .signals-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .signals-table th { text-align: left; padding: 8px 12px; color: var(--muted);
+    font-weight: 600; border-bottom: 1px solid var(--border); font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.5px; cursor: pointer;
+    user-select: none; white-space: nowrap; }
+  .signals-table th:hover { color: var(--text); }
+  .signals-table th .sort-arrow { margin-left: 4px; font-size: 10px; }
+  .signals-table td { padding: 7px 12px; border-bottom: 1px solid rgba(48,54,61,0.5); }
+  .signals-table tr:hover { background: rgba(88,166,255,0.04); }
+
+  .score-badge { display: inline-block; min-width: 32px; padding: 2px 8px;
+    border-radius: 4px; text-align: center; font-weight: 700; font-size: 12px; }
+  .score-badge.high { background: rgba(63,185,80,0.2); color: var(--green); }
+  .score-badge.mid  { background: rgba(210,153,34,0.2); color: var(--yellow); }
+  .score-badge.low  { background: rgba(248,81,73,0.2); color: var(--red); }
+
+  .group-tag { display: inline-block; font-size: 9px; font-weight: 700;
+    padding: 1px 5px; border-radius: 3px; letter-spacing: 0.5px;
+    background: rgba(88,166,255,0.15); color: var(--accent); margin-left: 6px;
+    vertical-align: middle; }
+
+  /* ── Regime banner ── */
+  .regime-banner { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px 20px; margin-bottom: 14px;
+    display: flex; align-items: center; gap: 24px; border-left: 4px solid var(--border); }
+  .regime-banner.risk-on { border-left-color: var(--green); }
+  .regime-banner.risk-off { border-left-color: var(--yellow); }
+  .regime-banner.liquidation { border-left-color: var(--red); }
+  .regime-banner.mixed { border-left-color: var(--accent); }
+  .regime-label { font-size: 20px; font-weight: 800; letter-spacing: 1px; min-width: 130px; }
+  .regime-banner.risk-on .regime-label { color: var(--green); }
+  .regime-banner.risk-off .regime-label { color: var(--yellow); }
+  .regime-banner.liquidation .regime-label { color: var(--red); }
+  .regime-banner.mixed .regime-label { color: var(--accent); }
+  .regime-stats { display: flex; gap: 20px; flex-wrap: wrap; }
+  .regime-stat { display: flex; flex-direction: column; gap: 2px; }
+  .regime-stat .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.5px; }
+  .regime-stat .stat-value { font-size: 14px; font-weight: 700; }
+
+  /* ── Flow tags ── */
+  .flow-tag { display: inline-block; font-size: 11px; font-weight: 700;
+    padding: 2px 8px; border-radius: 4px; }
+  .flow-tag.flow-accum { background: rgba(63,185,80,0.15); color: var(--green); }
+  .flow-tag.flow-distrib { background: rgba(248,81,73,0.15); color: var(--red); }
+  .flow-tag.flow-neutral { background: rgba(139,148,158,0.15); color: var(--muted); }
+
+  /* ── Risk tags ── */
+  .risk-tag { display: inline-block; font-size: 10px; font-weight: 700;
+    padding: 2px 7px; border-radius: 4px; letter-spacing: 0.3px; }
+  .risk-tag.risk-on { border: 1px solid var(--green); color: var(--green); background: rgba(63,185,80,0.08); }
+  .risk-tag.risk-off { border: 1px solid var(--yellow); color: var(--yellow); background: rgba(210,153,34,0.08); }
+  .risk-tag.risk-neutral { border: 1px solid var(--muted); color: var(--muted); background: rgba(139,148,158,0.08); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Sectors</h1>
+  <span id="data-date" style="margin-left:auto;font-size:12px;color:var(--muted)"></span>
+</header>
+
+<div class="tabs">
+  <div class="tab active" data-panel="charts">Charts</div>
+  <div class="tab" data-panel="holdings">Holdings</div>
+  <div class="tab" data-panel="international">International</div>
+</div>
+
+<main>
+  <!-- ── Charts Panel ── -->
+  <div class="panel active" id="panel-charts">
+    <div class="tf-bar" id="tf-bar">
+      <div class="tf-group">
+        <span class="tf-label">Interval:</span>
+        <button class="tf-btn active" data-interval="1d" data-range="1y">Daily</button>
+        <button class="tf-btn" data-interval="1wk" data-range="5y">Weekly</button>
+        <button class="tf-btn" data-interval="1mo" data-range="max">Monthly</button>
+      </div>
+      <div class="tf-group">
+        <span class="tf-label">Range:</span>
+        <button class="tf-btn" data-range="1mo">1M</button>
+        <button class="tf-btn" data-range="3mo">3M</button>
+        <button class="tf-btn" data-range="6mo">6M</button>
+        <button class="tf-btn active" data-range="1y">1Y</button>
+        <button class="tf-btn" data-range="5y">5Y</button>
+        <button class="tf-btn" data-range="max">Max</button>
+      </div>
+    </div>
+    <div class="chart-grid" id="chart-grid"></div>
+  </div>
+
+  <!-- ── Holdings Panel ── -->
+  <div class="panel" id="panel-holdings">
+    <div class="holdings-filter">
+      <input type="text" id="holdings-search" placeholder="Filter by ticker or sector..."
+             oninput="filterHoldings('holdings-grid', 'holdings-search')">
+    </div>
+    <div class="holdings-grid" id="holdings-grid"></div>
+  </div>
+
+  <!-- ── International Panel ── -->
+  <div class="panel" id="panel-international">
+    <div class="tf-bar" id="intl-tf-bar">
+      <div class="tf-group">
+        <span class="tf-label">Interval:</span>
+        <button class="tf-btn active" data-interval="1d" data-range="1y">Daily</button>
+        <button class="tf-btn" data-interval="1wk" data-range="5y">Weekly</button>
+        <button class="tf-btn" data-interval="1mo" data-range="max">Monthly</button>
+      </div>
+      <div class="tf-group">
+        <span class="tf-label">Range:</span>
+        <button class="tf-btn" data-range="1mo">1M</button>
+        <button class="tf-btn" data-range="3mo">3M</button>
+        <button class="tf-btn" data-range="6mo">6M</button>
+        <button class="tf-btn active" data-range="1y">1Y</button>
+        <button class="tf-btn" data-range="5y">5Y</button>
+        <button class="tf-btn" data-range="max">Max</button>
+      </div>
+    </div>
+    <div class="chart-grid" id="intl-chart-grid"></div>
+
+    <h3 style="color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;font-size:13px;margin:28px 0 14px;padding-top:16px;border-top:1px solid var(--border)">Holdings</h3>
+    <div class="holdings-filter">
+      <input type="text" id="intl-holdings-search" placeholder="Filter by ticker or country..."
+             oninput="filterHoldings('intl-holdings-grid', 'intl-holdings-search')">
+    </div>
+    <div class="holdings-grid" id="intl-holdings-grid"></div>
+  </div>
+
+</main>
+
+<!-- ── Modal ── -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2 id="modal-title"></h2>
+      <button class="close-btn" onclick="closeModal()">&times;</button>
+    </div>
+    <div class="modal-tf-bar" id="modal-tf-bar">
+      <div class="tf-group">
+        <span class="tf-label">Interval:</span>
+        <button class="tf-btn active" data-interval="1d" data-range="1y">Daily</button>
+        <button class="tf-btn" data-interval="1wk" data-range="5y">Weekly</button>
+        <button class="tf-btn" data-interval="1mo" data-range="max">Monthly</button>
+      </div>
+      <div class="tf-group">
+        <span class="tf-label">Range:</span>
+        <button class="tf-btn" data-range="1mo">1M</button>
+        <button class="tf-btn" data-range="3mo">3M</button>
+        <button class="tf-btn" data-range="6mo">6M</button>
+        <button class="tf-btn active" data-range="1y">1Y</button>
+        <button class="tf-btn" data-range="5y">5Y</button>
+        <button class="tf-btn" data-range="max">Max</button>
+      </div>
+    </div>
+    <div class="modal-chart-container" id="modal-chart-container"></div>
+  </div>
+</div>
+
+<script>
+// ── Data files ──
+// Written each weekday after the close by snapshot_sectors.py.
+const DATA = 'data/sectors';
+const RANGE_DAYS = { '1mo': 30, '3mo': 90, '6mo': 180, '1y': 365, '5y': 1825, 'max': null };
+const BAR_KEY = { '1d': 'd', '1wk': 'w', '1mo': 'm' };
+const _barFiles = {};
+let _snapshot = null;
+
+function getJSON(name) {
+  return fetch(`${DATA}/${name}`).then(r => {
+    if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+    return r.json();
+  });
+}
+
+function getSnapshot() {
+  if (!_snapshot) _snapshot = getJSON('sectors.json');
+  return _snapshot;
+}
+
+// One file per ETF holds daily, weekly and monthly bars; ranges are cut here.
+async function getChart(ticker, interval, range) {
+  if (!_barFiles[ticker]) _barFiles[ticker] = getJSON(`${ticker}.json`);
+  const rows = (await _barFiles[ticker])[BAR_KEY[interval]] || [];
+  const days = RANGE_DAYS[range];
+  if (!days) return rows;
+  const cutoff = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+  return rows.filter(r => r.time >= cutoff);
+}
+
+// ── State ──
+let etfList = [];
+let holdingsData = {};
+let intlEtfList = [];
+let intlHoldingsData = {};
+let chartInterval = '1d';
+let chartRange = '1y';
+let intlInterval = '1d';
+let intlRange = '1y';
+
+// Per-card chart instances: { ticker: { chart, loaded } }
+const miniCharts = {};
+
+// Concurrency throttle for API requests
+let activeRequests = 0;
+const MAX_CONCURRENT = 4;
+const requestQueue = [];
+
+function enqueueRequest(fn) {
+  return new Promise((resolve, reject) => {
+    requestQueue.push({ fn, resolve, reject });
+    processQueue();
+  });
+}
+
+function processQueue() {
+  while (activeRequests < MAX_CONCURRENT && requestQueue.length > 0) {
+    const { fn, resolve, reject } = requestQueue.shift();
+    activeRequests++;
+    fn().then(resolve).catch(reject).finally(() => {
+      activeRequests--;
+      processQueue();
+    });
+  }
+}
+
+// ── Tab switching ──
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.panel).classList.add('active');
+    if (tab.dataset.panel === 'signals') loadSignals();
+  });
+});
+
+// ── EMA calculation ──
+function calcEMA(closes, period) {
+  const k = 2 / (period + 1);
+  const ema = [closes[0]];
+  for (let i = 1; i < closes.length; i++) {
+    ema.push(closes[i] * k + ema[i - 1] * (1 - k));
+  }
+  return ema;
+}
+
+function showDataDate(snap) {
+  const d = new Date(snap.generated_at);
+  document.getElementById('data-date').textContent =
+    'Data as of ' + d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + ' · rebuilt each weekday after the close';
+}
+
+// ── Initialize ──
+async function init() {
+  const snap = await getSnapshot();
+  etfList = snap.etfs;
+  holdingsData = snap.holdings;
+  intlEtfList = snap.intl_etfs;
+  intlHoldingsData = snap.holdings;
+  showDataDate(snap);
+
+  buildChartGrid();
+  buildHoldingsGrid('holdings-grid', etfList, holdingsData);
+  buildIntlChartGrid();
+  buildHoldingsGrid('intl-holdings-grid', intlEtfList, intlHoldingsData);
+  setupIntersectionObserver();
+}
+
+// ── Chart Grid ──
+function buildChartGrid() {
+  const grid = document.getElementById('chart-grid');
+  grid.innerHTML = '';
+  etfList.forEach(etf => {
+    const card = document.createElement('div');
+    card.className = 'chart-card';
+    card.dataset.ticker = etf.ticker;
+    card.innerHTML = `
+      <div class="chart-card-header">
+        <span class="ticker">${etf.ticker}</span>
+        <span class="sector">${etf.description}</span>
+      </div>
+      <div class="chart-card-body" id="chart-body-${etf.ticker}">
+        <div class="loading"><div class="spinner"></div></div>
+      </div>
+    `;
+    card.addEventListener('click', () => openModal(etf.ticker, etf.description));
+    grid.appendChild(card);
+    miniCharts[etf.ticker] = { chart: null, loaded: false };
+  });
+}
+
+// ── Intersection Observer for lazy loading ──
+function setupIntersectionObserver() {
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        const ticker = entry.target.dataset.ticker;
+        if (ticker && miniCharts[ticker] && !miniCharts[ticker].loaded) {
+          miniCharts[ticker].loaded = true;
+          const isIntl = miniCharts[ticker].group === 'intl';
+          loadMiniChart(ticker, isIntl ? intlInterval : chartInterval, isIntl ? intlRange : chartRange);
+        }
+      }
+    });
+  }, { rootMargin: '200px' });
+
+  document.querySelectorAll('.chart-card').forEach(card => observer.observe(card));
+}
+
+// ── Load mini chart ──
+async function loadMiniChart(ticker, interval, range) {
+  interval = interval || chartInterval;
+  range = range || chartRange;
+  const container = document.getElementById('chart-body-' + ticker);
+  if (!container) return;
+
+  try {
+    const data = await enqueueRequest(() =>
+      getChart(ticker, interval, range)
+    );
+
+    if (data.error) throw new Error(data.error);
+    if (!data.length) throw new Error('No data');
+
+    container.innerHTML = '';
+
+    // Destroy previous chart if exists
+    if (miniCharts[ticker].chart) {
+      miniCharts[ticker].chart.remove();
+      miniCharts[ticker].chart = null;
+    }
+
+    const chart = LightweightCharts.createChart(container, {
+      width: container.clientWidth,
+      height: 220,
+      layout: { background: { color: '#161b22' }, textColor: '#8b949e' },
+      grid: { vertLines: { color: '#1e252e' }, horzLines: { color: '#1e252e' } },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      rightPriceScale: { visible: false },
+      leftPriceScale: { visible: false },
+      timeScale: { visible: false },
+      handleScroll: false,
+      handleScale: false,
+    });
+
+    const candleSeries = chart.addCandlestickSeries({
+      upColor: '#3fb950', downColor: '#f85149',
+      borderUpColor: '#3fb950', borderDownColor: '#f85149',
+      wickUpColor: '#3fb950', wickDownColor: '#f85149',
+    });
+    candleSeries.setData(data.map(d => ({
+      time: d.time, open: d.open, high: d.high, low: d.low, close: d.close,
+    })));
+
+    // Volume
+    const volSeries = chart.addHistogramSeries({
+      priceFormat: { type: 'volume' },
+      priceScaleId: 'vol',
+    });
+    chart.priceScale('vol').applyOptions({
+      scaleMargins: { top: 0.85, bottom: 0 },
+    });
+    volSeries.setData(data.map(d => ({
+      time: d.time, value: d.volume,
+      color: d.close >= d.open ? 'rgba(63,185,80,0.2)' : 'rgba(248,81,73,0.2)',
+    })));
+
+    // EMAs
+    const closes = data.map(d => d.close);
+    if (closes.length > 0) {
+      const ema8vals = calcEMA(closes, 8);
+      const ema8s = chart.addLineSeries({
+        color: '#4CAF50', lineWidth: 1, priceLineVisible: false,
+        lastValueVisible: false, crosshairMarkerVisible: false,
+      });
+      ema8s.setData(data.map((d, i) => ({ time: d.time, value: parseFloat(ema8vals[i].toFixed(2)) })));
+
+      const ema21vals = calcEMA(closes, 21);
+      const ema21s = chart.addLineSeries({
+        color: '#F44336', lineWidth: 1, priceLineVisible: false,
+        lastValueVisible: false, crosshairMarkerVisible: false,
+      });
+      ema21s.setData(data.map((d, i) => ({ time: d.time, value: parseFloat(ema21vals[i].toFixed(2)) })));
+    }
+
+    chart.timeScale().fitContent();
+    miniCharts[ticker].chart = chart;
+
+    // Resize observer
+    const ro = new ResizeObserver(() => {
+      if (miniCharts[ticker].chart) {
+        miniCharts[ticker].chart.applyOptions({ width: container.clientWidth });
+      }
+    });
+    ro.observe(container);
+
+  } catch (e) {
+    container.innerHTML = `<div class="error-msg">Failed to load: ${e.message}</div>`;
+  }
+}
+
+// ── Build international chart grid ──
+function buildIntlChartGrid() {
+  const grid = document.getElementById('intl-chart-grid');
+  grid.innerHTML = '';
+  intlEtfList.forEach(etf => {
+    const card = document.createElement('div');
+    card.className = 'chart-card';
+    card.dataset.ticker = etf.ticker;
+    card.dataset.group = 'intl';
+    card.innerHTML = `
+      <div class="chart-card-header">
+        <span class="ticker">${etf.ticker}</span>
+        <span class="sector">${etf.description}</span>
+      </div>
+      <div class="chart-card-body" id="chart-body-${etf.ticker}">
+        <div class="loading"><div class="spinner"></div></div>
+      </div>
+    `;
+    card.addEventListener('click', () => openModal(etf.ticker, etf.description));
+    grid.appendChild(card);
+    miniCharts[etf.ticker] = { chart: null, loaded: false, group: 'intl' };
+  });
+}
+
+// ── Reload charts for a specific group ──
+function reloadCharts(group) {
+  Object.keys(miniCharts).forEach(ticker => {
+    const mc = miniCharts[ticker];
+    const matchGroup = group === 'sector' ? !mc.group : mc.group === group;
+    if (mc.loaded && matchGroup) {
+      mc.loaded = false;
+      const container = document.getElementById('chart-body-' + ticker);
+      if (container) container.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+      if (mc.chart) { mc.chart.remove(); mc.chart = null; }
+    }
+  });
+  setupIntersectionObserver();
+}
+
+// ── Timeframe bar handler (reused for sector + intl) ──
+function handleTfBarClick(e, getInterval, setInterval, getRange, setRange, group) {
+  const btn = e.target.closest('.tf-btn');
+  if (!btn) return;
+
+  const tfGroup = btn.closest('.tf-group');
+  const isIntervalGroup = tfGroup === tfGroup.parentElement.firstElementChild;
+
+  if (isIntervalGroup) {
+    setInterval(btn.dataset.interval);
+    setRange(btn.dataset.range);
+    tfGroup.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const rangeGroup = tfGroup.nextElementSibling;
+    rangeGroup.querySelectorAll('.tf-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.range === getRange());
+    });
+  } else {
+    setRange(btn.dataset.range);
+    tfGroup.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+
+  reloadCharts(group);
+}
+
+// Sector timeframe bar
+document.getElementById('tf-bar').addEventListener('click', (e) => {
+  handleTfBarClick(e,
+    () => chartInterval, v => { chartInterval = v; },
+    () => chartRange, v => { chartRange = v; },
+    'sector');
+});
+
+// International timeframe bar
+document.getElementById('intl-tf-bar').addEventListener('click', (e) => {
+  handleTfBarClick(e,
+    () => intlInterval, v => { intlInterval = v; },
+    () => intlRange, v => { intlRange = v; },
+    'intl');
+});
+
+// ── Modal ──
+let modalChart = null;
+let modalTicker = null;
+let modalInterval = '1d';
+let modalRange = '1y';
+let modalResizeObserver = null;
+
+function openModal(ticker, description) {
+  modalTicker = ticker;
+  modalInterval = '1d';
+  modalRange = '1y';
+  document.getElementById('modal-title').textContent = `${ticker} — ${description}`;
+  document.getElementById('modal-overlay').classList.add('active');
+
+  // Reset modal timeframe buttons
+  const bar = document.getElementById('modal-tf-bar');
+  bar.querySelectorAll('.tf-group').forEach((group, idx) => {
+    group.querySelectorAll('.tf-btn').forEach(b => {
+      if (idx === 0) {
+        b.classList.toggle('active', b.dataset.interval === '1d');
+      } else {
+        b.classList.toggle('active', b.dataset.range === '1y');
+      }
+    });
+  });
+
+  loadModalChart();
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('active');
+  if (modalChart) { modalChart.remove(); modalChart = null; }
+  if (modalResizeObserver) { modalResizeObserver.disconnect(); modalResizeObserver = null; }
+  modalTicker = null;
+}
+
+// Close on overlay click (not content)
+document.getElementById('modal-overlay').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeModal();
+});
+
+// Close on Escape
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeModal();
+});
+
+// Modal timeframe bar
+document.getElementById('modal-tf-bar').addEventListener('click', (e) => {
+  const btn = e.target.closest('.tf-btn');
+  if (!btn || !modalTicker) return;
+
+  const group = btn.closest('.tf-group');
+  const isIntervalGroup = group === group.parentElement.firstElementChild;
+
+  if (isIntervalGroup) {
+    modalInterval = btn.dataset.interval;
+    modalRange = btn.dataset.range;
+    group.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const rangeGroup = group.nextElementSibling;
+    rangeGroup.querySelectorAll('.tf-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.range === modalRange);
+    });
+  } else {
+    modalRange = btn.dataset.range;
+    group.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+
+  loadModalChart();
+});
+
+async function loadModalChart() {
+  const container = document.getElementById('modal-chart-container');
+  container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%"><div class="spinner"></div></div>';
+
+  if (modalResizeObserver) { modalResizeObserver.disconnect(); modalResizeObserver = null; }
+  if (modalChart) { modalChart.remove(); modalChart = null; }
+
+  try {
+    const data = await getChart(modalTicker, modalInterval, modalRange);
+    if (data.error) throw new Error(data.error);
+    if (!data.length) throw new Error('No data returned');
+
+    container.innerHTML = '';
+
+    modalChart = LightweightCharts.createChart(container, {
+      width: container.clientWidth,
+      height: 500,
+      layout: { background: { color: '#161b22' }, textColor: '#8b949e' },
+      grid: { vertLines: { color: '#1e252e' }, horzLines: { color: '#1e252e' } },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      rightPriceScale: { borderColor: '#30363d' },
+      timeScale: { borderColor: '#30363d', timeVisible: false },
+    });
+
+    const candleSeries = modalChart.addCandlestickSeries({
+      upColor: '#3fb950', downColor: '#f85149',
+      borderUpColor: '#3fb950', borderDownColor: '#f85149',
+      wickUpColor: '#3fb950', wickDownColor: '#f85149',
+    });
+    candleSeries.setData(data.map(d => ({
+      time: d.time, open: d.open, high: d.high, low: d.low, close: d.close,
+    })));
+
+    // Volume
+    const volSeries = modalChart.addHistogramSeries({
+      priceFormat: { type: 'volume' },
+      priceScaleId: 'vol',
+    });
+    modalChart.priceScale('vol').applyOptions({
+      scaleMargins: { top: 0.85, bottom: 0 },
+    });
+    volSeries.setData(data.map(d => ({
+      time: d.time, value: d.volume,
+      color: d.close >= d.open ? 'rgba(63,185,80,0.25)' : 'rgba(248,81,73,0.25)',
+    })));
+
+    // EMAs
+    const closes = data.map(d => d.close);
+    if (closes.length > 0) {
+      const ema8vals = calcEMA(closes, 8);
+      const ema8s = modalChart.addLineSeries({
+        color: '#4CAF50', lineWidth: 2, priceLineVisible: false,
+        lastValueVisible: false, crosshairMarkerVisible: false,
+      });
+      ema8s.setData(data.map((d, i) => ({ time: d.time, value: parseFloat(ema8vals[i].toFixed(2)) })));
+
+      const ema21vals = calcEMA(closes, 21);
+      const ema21s = modalChart.addLineSeries({
+        color: '#F44336', lineWidth: 2, priceLineVisible: false,
+        lastValueVisible: false, crosshairMarkerVisible: false,
+      });
+      ema21s.setData(data.map((d, i) => ({ time: d.time, value: parseFloat(ema21vals[i].toFixed(2)) })));
+    }
+
+    modalChart.timeScale().fitContent();
+
+    modalResizeObserver = new ResizeObserver(() => {
+      if (modalChart) modalChart.applyOptions({ width: container.clientWidth });
+    });
+    modalResizeObserver.observe(container);
+
+  } catch (e) {
+    container.innerHTML = `<div style="color:var(--red);padding:20px">Chart error: ${e.message}</div>`;
+  }
+}
+
+// ── Holdings Grid ──
+function buildHoldingsGrid(gridId, etfs, holdings) {
+  const grid = document.getElementById(gridId);
+  grid.innerHTML = '';
+
+  etfs.forEach(etf => {
+    const hList = holdings[etf.ticker] || [];
+    if (!hList.length) return;
+
+    const maxWeight = Math.max(...hList.map(h => h.weight));
+
+    const card = document.createElement('div');
+    card.className = 'holding-card';
+    card.dataset.ticker = etf.ticker;
+    card.dataset.description = etf.description.toLowerCase();
+
+    let tableRows = '';
+    hList.forEach((h, i) => {
+      if (!h.name) return;
+      const barWidth = maxWeight > 0 ? Math.round((h.weight / maxWeight) * 100) : 0;
+      // Only make ticker clickable if it looks like a real ticker (not "-" or commodity names)
+      const isClickable = h.ticker !== '-' && !h.ticker.includes('.') && h.ticker !== 'Gold' && h.ticker !== 'Silver' && h.ticker !== 'BTC';
+      const tickerHtml = isClickable
+        ? `<span class="ticker-link" onclick="event.stopPropagation(); openModal('${h.ticker}', '${h.name.replace(/'/g, "\\'")}')">${h.ticker}</span>`
+        : h.ticker;
+      tableRows += `<tr>
+        <td class="rank">${i + 1}</td>
+        <td style="font-weight:600">${tickerHtml}</td>
+        <td>${h.name}</td>
+        <td class="weight-cell">
+          <div class="weight-bar-wrap">
+            <div class="weight-bar" style="width:${barWidth}%"></div>
+            <span class="weight-val">${h.weight.toFixed(1)}%</span>
+          </div>
+        </td>
+      </tr>`;
+    });
+
+    card.innerHTML = `
+      <div class="holding-card-header">
+        <span class="ticker">${etf.ticker}</span>
+        <span class="sector">${etf.description}</span>
+      </div>
+      <table class="holdings-table">
+        <thead><tr><th>#</th><th>Ticker</th><th>Name</th><th>Weight</th></tr></thead>
+        <tbody>${tableRows}</tbody>
+      </table>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function filterHoldings(gridId, inputId) {
+  const q = document.getElementById(inputId).value.toLowerCase().trim();
+  document.querySelectorAll('#' + gridId + ' .holding-card').forEach(card => {
+    const ticker = card.dataset.ticker.toLowerCase();
+    const desc = card.dataset.description;
+    card.style.display = (!q || ticker.includes(q) || desc.includes(q)) ? '' : 'none';
+  });
+}
+
+// ── Signals ──
+let signalsData = null;
+let signalsRegime = null;
+let signalsLoaded = false;
+let signalsSortCol = 'momentum';
+let signalsSortAsc = false;
+
+async function loadSignals() {
+  if (signalsLoaded) return;
+  signalsLoaded = true;
+  document.getElementById('signals-loading').style.display = 'block';
+  try {
+    const payload = (await getSnapshot()).signals;
+    if (payload.error) throw new Error(payload.error);
+    signalsRegime = payload.regime;
+    signalsData = payload.etfs;
+    renderRegimeBanner(signalsRegime);
+    renderSignalsTable();
+  } catch (e) {
+    document.getElementById('signals-table-wrap').innerHTML =
+      `<div style="color:var(--red);padding:20px">Failed to load signals: ${e.message}</div>`;
+  } finally {
+    document.getElementById('signals-loading').style.display = 'none';
+  }
+}
+
+function scoreClass(val) {
+  if (val >= 7) return 'high';
+  if (val >= 4) return 'mid';
+  return 'low';
+}
+
+function renderRegimeBanner(regime) {
+  if (!regime) return;
+  const classMap = { 'RISK-ON': 'risk-on', 'RISK-OFF': 'risk-off', 'LIQUIDATION': 'liquidation', 'MIXED': 'mixed' };
+  const cls = classMap[regime.label] || 'mixed';
+  const el = document.getElementById('regime-banner');
+  el.innerHTML = `
+    <div class="regime-banner ${cls}">
+      <div class="regime-label">${regime.label}</div>
+      <div class="regime-stats">
+        <div class="regime-stat">
+          <span class="stat-label">Risk-On Breadth</span>
+          <span class="stat-value">${regime.risk_on_breadth.toFixed(0)}%</span>
+        </div>
+        <div class="regime-stat">
+          <span class="stat-label">Risk-Off Breadth</span>
+          <span class="stat-value">${regime.risk_off_breadth.toFixed(0)}%</span>
+        </div>
+        <div class="regime-stat">
+          <span class="stat-label">Avg Mom (On)</span>
+          <span class="stat-value">${regime.risk_on_avg_mom}</span>
+        </div>
+        <div class="regime-stat">
+          <span class="stat-label">Avg Mom (Off)</span>
+          <span class="stat-value">${regime.risk_off_avg_mom}</span>
+        </div>
+        <div class="regime-stat">
+          <span class="stat-label">Accum</span>
+          <span class="stat-value" style="color:var(--green)">${regime.accum_count}</span>
+        </div>
+        <div class="regime-stat">
+          <span class="stat-label">Distrib</span>
+          <span class="stat-value" style="color:var(--red)">${regime.distrib_count}</span>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderSignalsTable() {
+  if (!signalsData) return;
+  const q = document.getElementById('signals-search').value.toLowerCase().trim();
+  let data = signalsData;
+  if (q) {
+    data = data.filter(d =>
+      d.ticker.toLowerCase().includes(q) || d.description.toLowerCase().includes(q)
+    );
+  }
+
+  // Sort
+  data = [...data].sort((a, b) => {
+    let va = a[signalsSortCol], vb = b[signalsSortCol];
+    if (typeof va === 'string') { va = va.toLowerCase(); vb = (vb || '').toLowerCase(); }
+    if (va < vb) return signalsSortAsc ? -1 : 1;
+    if (va > vb) return signalsSortAsc ? 1 : -1;
+    return 0;
+  });
+
+  const arrow = col => col === signalsSortCol
+    ? `<span class="sort-arrow">${signalsSortAsc ? '\u25B2' : '\u25BC'}</span>` : '';
+
+  const riskTagClass = rc => rc === 'risk-on' ? 'risk-on' : rc === 'risk-off' ? 'risk-off' : 'risk-neutral';
+  const riskTagLabel = rc => rc === 'risk-on' ? 'RISK-ON' : rc === 'risk-off' ? 'RISK-OFF' : 'NEUTRAL';
+  const flowTagClass = f => f === 'Accum' ? 'flow-accum' : f === 'Distrib' ? 'flow-distrib' : 'flow-neutral';
+
+  let html = `<table class="signals-table">
+    <thead><tr>
+      <th data-col="ticker">Ticker${arrow('ticker')}</th>
+      <th data-col="risk_class">Type${arrow('risk_class')}</th>
+      <th data-col="description">Sector / Region${arrow('description')}</th>
+      <th data-col="price">Price${arrow('price')}</th>
+      <th data-col="change_1m">1M Chg%${arrow('change_1m')}</th>
+      <th data-col="momentum">Momentum${arrow('momentum')}</th>
+      <th data-col="rs">Rel Strength${arrow('rs')}</th>
+      <th data-col="flow">Flow${arrow('flow')}</th>
+    </tr></thead><tbody>`;
+
+  data.forEach(d => {
+    const chgColor = d.change_1m >= 0 ? 'var(--green)' : 'var(--red)';
+    const groupLabel = d.group === 'intl' ? 'INTL' : 'US';
+    html += `<tr>
+      <td style="font-weight:700"><span class="ticker-link" onclick="openModal('${d.ticker}', '${d.description.replace(/'/g, "\\'")}')">${d.ticker}</span><span class="group-tag">${groupLabel}</span></td>
+      <td><span class="risk-tag ${riskTagClass(d.risk_class)}">${riskTagLabel(d.risk_class)}</span></td>
+      <td style="color:var(--muted)">${d.description}</td>
+      <td>$${d.price.toFixed(2)}</td>
+      <td style="color:${chgColor};font-weight:600">${d.change_1m >= 0 ? '+' : ''}${d.change_1m.toFixed(2)}%</td>
+      <td><span class="score-badge ${scoreClass(d.momentum)}">${d.momentum}</span></td>
+      <td><span class="score-badge ${scoreClass(d.rs)}">${d.rs}</span></td>
+      <td><span class="flow-tag ${flowTagClass(d.flow)}">${d.flow}</span></td>
+    </tr>`;
+  });
+
+  html += '</tbody></table>';
+  document.getElementById('signals-table-wrap').innerHTML = html;
+
+  // Attach sort handlers
+  document.querySelectorAll('.signals-table th').forEach(th => {
+    th.addEventListener('click', () => {
+      const col = th.dataset.col;
+      if (signalsSortCol === col) {
+        signalsSortAsc = !signalsSortAsc;
+      } else {
+        signalsSortCol = col;
+        signalsSortAsc = col === 'ticker' || col === 'description' || col === 'risk_class' || col === 'flow';
+      }
+      renderSignalsTable();
+    });
+  });
+}
+
+function filterSignals() {
+  renderSignalsTable();
+}
+
+// ── Start ──
+init();
+</script>
+
+</body>
+</html>

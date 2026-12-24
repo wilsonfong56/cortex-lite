@@ -36,10 +36,14 @@ jobs:
           SCREENER_OHLCV_CACHE: "0"
         run: |
           python snapshot_screener.py || { sleep 90; python snapshot_screener.py; } || { sleep 240; python snapshot_screener.py; }
+      - name: Sectors snapshot
+        run: |
+          python snapshot_sectors.py || { sleep 60; python snapshot_sectors.py; } || { sleep 180; python snapshot_sectors.py; }
       - name: Check the snapshot before publishing
         run: |
-          ls -l site/data/*.json
+          ls -l site/data/*.json site/data/sectors/sectors.json
           test "$(ls site/data/charts | wc -l)" -ge 100
+          test "$(ls site/data/sectors | wc -l)" -ge 40
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

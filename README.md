@@ -6,6 +6,8 @@ and nothing for visitors to overload.
 
 - **Screener:** 18 technical screens (base breakouts, EMA flips, high tight flags, relative-strength
   rankings and more) over the S&P 500 and the Nasdaq 100, with a table view and candlestick charts.
+- **Sectors:** 34 sector and 10 country ETFs with daily, weekly and monthly candles, each fund's top
+  holdings, and a momentum score per ETF that rolls up into a risk-on / risk-off read.
 - **Fear & Greed:** ten categories (sentiment, volatility, options positioning, trend, breadth,
   momentum, liquidity, credit, macro, cross-asset) scored 0-100 and blended into one reading.
 
@@ -17,6 +19,7 @@ Informational only, not investment advice.
 GitHub Action (weekdays, 22:20 UTC)
   ├─ snapshot_fear_greed.py   → site/data/fear_greed.json
   ├─ snapshot_screener.py     → site/data/screener_{spy,qqq}.json  + site/data/charts/<ticker>.json
+  ├─ snapshot_sectors.py      → site/data/sectors/sectors.json     + site/data/sectors/<etf>.json
   └─ deploy site/ to GitHub Pages
 ```
 
@@ -41,6 +44,7 @@ the data, and don't hammer them: the whole refresh makes a few hundred requests 
 pip install -r requirements.txt
 SCREENER_OHLCV_CACHE=0 python snapshot_screener.py   # about 2 minutes
 python snapshot_fear_greed.py                        # about 20 seconds
+python snapshot_sectors.py                           # about 1 minute
 python -m http.server 8000 --directory site          # open http://localhost:8000
 ```
 
