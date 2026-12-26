@@ -3,7 +3,9 @@
 
 Writes (under site/data/):
   screener_spy.json, screener_qqq.json   results of all screens, both bull and bear
-  charts/<TICKER>.json                   5 years of daily prices for every matched ticker
+  table_spy.json, table_qqq.json         one row per index member: company, sector, market cap,
+                                         price stats (returns, EMA distances, ADR, volume)
+  charts/<TICKER>.json                   5 years of daily prices for every index member
 
 The static pages in site/ read these files; nothing here runs in the visitor's browser.
 If a scan looks incomplete the script exits with an error, so the previous published
@@ -19,6 +21,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
+import requests
 import yfinance as yf
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -56,6 +59,7 @@ def sanitize(obj):
 def scan_universe(universe):
     started = time.time()
     tickers = cs.FETCH_FUNCTIONS[universe]()
+    members = [t for t in tickers if t != "SPY"]
     if len(tickers) < 80:
         raise RuntimeError(f"{universe}: only {len(tickers)} tickers fetched")
     print(f"[{universe}] {len(tickers)} tickers", flush=True)
@@ -132,7 +136,7 @@ def scan_universe(universe):
     }
     with open(os.path.join(OUT, f"screener_{universe}.json"), "w") as f:
         json.dump(payload, f, separators=(",", ":"))
-    return {r["ticker"] for v in results.values() for r in v["results"]}
+    return {r["ticker"] for v in results.values() for r in v["results"]}, members
 
 
 def download_charts(tickers):
@@ -181,12 +185,107 @@ def download_charts(tickers):
         raise RuntimeError(f"only {saved} of {len(tickers)} charts downloaded")
 
 
+def fetch_company_info():
+    """Company name, sector, industry and market cap for every US listing, in one
+    TradingView request. Keys use the dash form (BRK-B) like the universe lists."""
+    payload = {"markets": ["america"], "columns": ["name", "description", "sector", "industry", "market_cap_basic"],
+               "sort": {"sortBy": "market_cap_basic", "sortOrder": "desc"},
+               "range": [0, 20000]}
+    try:
+        resp = requests.post("https://scanner.tradingview.com/america/scan", json=payload,
+                             headers={"User-Agent": "Mozilla/5.0", "Content-Type": "application/json"}, timeout=30)
+        resp.raise_for_status()
+    except Exception as exc:
+        print(f"company info lookup failed ({exc}); the table will have no names or sectors", flush=True)
+        return {}
+    info = {}
+    for row in resp.json().get("data", []):
+        name, desc, sector, industry, cap = (row.get("d") or [None] * 5)[:5]
+        if name and str(name).replace(".", "-") not in info:   # biggest listing wins
+            info[str(name).replace(".", "-")] = {"company": desc, "sector": sector, "industry": industry, "mcap": cap}
+    print(f"company info: {len(info)} listings", flush=True)
+    return info
+
+
+def _ema(values, span):
+    out, k = [], 2 / (span + 1)
+    for i, v in enumerate(values):
+        out.append(v if i == 0 else v * k + out[-1] * (1 - k))
+    return out
+
+
+def price_stats(c, spy_close_by_date):
+    """Finviz-style numbers from one chart file. Returns in %, None when history is short."""
+    cl, hi, lo, vol, dates = c["c"], c["h"], c["l"], c["v"], c["d"]
+    n = len(cl)
+    last = cl[-1]
+
+    def back(k):
+        return round((last / cl[-1 - k] - 1) * 100, 2) if n > k and cl[-1 - k] else None
+
+    def sma(k):
+        return sum(cl[-k:]) / k if n >= k else None
+
+    def dist(x):
+        return round((last / x - 1) * 100, 2) if x else None
+
+    year = dates[-1][:4]
+    first = next((i for i, d in enumerate(dates) if d.startswith(year)), None)
+    ytd = round((last / cl[first - 1] - 1) * 100, 2) if first else None
+    hi52, lo52 = max(hi[-252:]), min(lo[-252:])
+    e8, e21 = _ema(cl, 8)[-1], _ema(cl, 21)[-1]
+    w = min(20, n)
+    adr = sum(hi[i] / lo[i] - 1 for i in range(n - w, n)) / w * 100
+    avg_vol = sum(vol[-w:]) / w
+    gains = [max(cl[i] - cl[i - 1], 0) for i in range(max(1, n - 14), n)]
+    losses = [max(cl[i - 1] - cl[i], 0) for i in range(max(1, n - 14), n)]
+    rsi = 100 - 100 / (1 + sum(gains) / sum(losses)) if sum(losses) else 100.0
+    m3 = back(63)
+    spy_then = spy_close_by_date.get(dates[-64]) if n > 63 else None
+    spy_now = spy_close_by_date.get(dates[-1])
+    rs3 = round(m3 - (spy_now / spy_then - 1) * 100, 2) if m3 is not None and spy_then and spy_now else None
+    return {
+        "price": last, "chg": back(1), "w1": back(5), "m1": back(21), "m3": m3, "m6": back(126),
+        "y1": back(252), "ytd": ytd, "rs3": rs3,
+        "off_high": dist(hi52), "off_low": dist(lo52),
+        "ema8": round(e8, 2), "ema21": round(e21, 2), "d8": dist(e8), "d21": dist(e21),
+        "d50": dist(sma(50)), "d200": dist(sma(200)), "rsi": round(rsi, 1), "adr": round(adr, 2),
+        "avg_vol": round(avg_vol), "rel_vol": round(vol[-1] / avg_vol, 2) if avg_vol else None,
+        "dollar_vol": round(avg_vol * last),
+    }
+
+
+def write_table(universe, members, info):
+    spy_path = os.path.join(OUT, "charts", "SPY.json")
+    spy = json.load(open(spy_path)) if os.path.exists(spy_path) else {"d": [], "c": []}
+    spy_close_by_date = dict(zip(spy["d"], spy["c"]))
+    rows = []
+    for t in sorted(members):
+        path = os.path.join(OUT, "charts", t.replace("/", "_") + ".json")
+        row = {"ticker": t, **info.get(t, {})}
+        if os.path.exists(path):
+            row.update(price_stats(json.load(open(path)), spy_close_by_date))
+        rows.append(row)
+    priced = sum(1 for r in rows if "price" in r)
+    print(f"[{universe}] table: {len(rows)} members, {priced} with prices", flush=True)
+    with open(os.path.join(OUT, f"table_{universe}.json"), "w") as f:
+        json.dump({"universe": universe, "universe_name": UNIVERSES[universe],
+                   "timestamp": datetime.now(timezone.utc).isoformat(), "rows": sanitize(rows)}, f, separators=(",", ":"))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    matched = set()
+    matched, members = set(), {}
     for universe in UNIVERSES:
-        matched |= scan_universe(universe)
-    download_charts(matched)
+        found, members[universe] = scan_universe(universe)
+        matched |= found
+    everyone = set(matched) | {"SPY"}
+    for m in members.values():
+        everyone |= set(m)
+    download_charts(everyone)
+    info = fetch_company_info()
+    for universe, m in members.items():
+        write_table(universe, m, info)
 
 
 if __name__ == "__main__":

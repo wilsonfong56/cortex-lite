@@ -13,15 +13,30 @@ and nothing for visitors to overload.
 
 Informational only, not investment advice.
 
+## Run it
+
+```
+python3 cortex.py              # refresh the data if it is older than the last close, then open the site
+python3 cortex.py --refresh    # always refresh first (about 3 minutes)
+python3 cortex.py --no-refresh # just serve what is on disk
+```
+
+The site is served at http://127.0.0.1:8765 from this Mac only. The screener opens on today's setups,
+grouped by screen; "All stocks" switches to the full index table with filters and a chart grid.
+
 ## How it works
 
 ```
-GitHub Action (weekdays, 22:20 UTC)
+cortex.py
   ├─ snapshot_fear_greed.py   → site/data/fear_greed.json
-  ├─ snapshot_screener.py     → site/data/screener_{spy,qqq}.json  + site/data/charts/<ticker>.json
+  ├─ snapshot_screener.py     → site/data/screener_{spy,qqq}.json, table_{spy,qqq}.json
+  │                             + site/data/charts/<ticker>.json (every index member)
   ├─ snapshot_sectors.py      → site/data/sectors/sectors.json     + site/data/sectors/<etf>.json
-  └─ deploy site/ to GitHub Pages
+  └─ serve site/ on 127.0.0.1:8765
 ```
+
+The published site is built the same way by `.github/workflows/snapshot.yml` every weekday at
+22:20 UTC and deployed to GitHub Pages: https://wilsonfong56.github.io/cortex-lite/
 
 The pages in `site/` are plain HTML and JavaScript that read those JSON files. Weekly and monthly
 candles and the chart ranges are worked out in the browser from five years of daily bars.
