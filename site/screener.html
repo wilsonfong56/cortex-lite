@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cortex</title>
 <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js" integrity="sha384-2Yiz1jBuc53MdRCA3ojcpk7cAoW2uFfKcetY6JKbqUetb537Hq2uPJrqM1Mj2AKx" crossorigin="anonymous"></script>
@@ -20,7 +21,6 @@
   /* header */
   .top { display: flex; align-items: center; gap: 26px; height: 48px; padding: 0 20px; border-bottom: 1px solid var(--line); }
   .brand { font-weight: 700; font-size: 17px; letter-spacing: -.4px; display: flex; align-items: center; gap: 8px; }
-  .brand i { width: 14px; height: 14px; border-radius: 4px; background: conic-gradient(var(--accent) 0 25%, var(--up) 0 50%, var(--e8) 0 75%, var(--down) 0); }
   .top a { color: var(--muted); text-decoration: none; } .top a[aria-current] { color: var(--text); }
   .top .stamp { margin-left: auto; color: var(--muted); }
   .wrap { max-width: 1480px; margin: 0 auto; padding: 16px 20px 48px; }
@@ -140,7 +140,7 @@
 </head>
 <body>
 <header class="top">
-  <span class="brand"><i></i>Cortex</span>
+  <span class="brand"><svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#161A20"/><path d="M22 9.5 A9 9 0 1 0 22 22.5" fill="none" stroke="#E4E6EB" stroke-width="3" stroke-linecap="round"/><path d="M16 17 L20 13 L23 15 L28 8" fill="none" stroke="#E9A23B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Cortex</span>
   <a href="#" aria-current="page">Screener</a><a href="fear_greed.html">Fear &amp; Greed</a><a href="sectors.html">Sectors</a>
   <span class="stamp" id="stamp"></span>
 </header>
